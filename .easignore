@@ -1,0 +1,29 @@
+# Ignore dependencies
+node_modules
+
+# Ignore build outputs
+android/
+ios/
+dist/
+web-build/
+build/
+.expo/
+
+# Ignore debug/cache
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.log
+*.tsbuildinfo
+
+# Ignore OS files
+.DS_Store
+
+# Ignore environment and secret files
+*.env
+*.pem
+*.key
+*.p8
+*.p12
+*.mobileprovision
+*.jks

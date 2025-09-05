@@ -9,22 +9,43 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.ignatus373.smartbid"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true
+      "notification": {
+        "icon": "./assets/images/not-icon.png",
+        "color": "#FF7D00"
+      },
+      "edgeToEdgeEnabled": true,
+      "package": "com.ignatus373.SmartBid"
     },
     "web": {
       "bundler": "metro",
       "output": "static",
       "favicon": "./assets/images/favicon.png"
     },
+    "extra": {
+      "CLERK_PUBLISHABLE_KEY": "pk_test_ZHluYW1pYy1zd2FuLTU3LmNsZXJrLmFjY291bnRzLmRldiQ",
+      "PUBNUB_PUBLISH_KEY": "pub-c-79b10296-7f38-4001-8f82-5e2fff66b5db",
+      "PUBNUB_SUBSCRIBE_KEY": "sub-c-243b0bbf-5ece-4fca-8003-fb01b52a2ab1",
+      "PUBNUB_UUID": "unique-user-id"
+    },
     "plugins": [
       "expo-router",
+      "expo-notifications",
+      [
+        "onesignal-expo-plugin",
+        {
+          "mode": "development",
+          "smallIcons": ["./assets/images/not_icon.png"],
+          "smallIconAccentColor": "#FF7D00"
+        }
+      ],
       [
         "expo-splash-screen",
         {
@@ -33,7 +54,16 @@
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
         }
-      ]
+      ],
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": true,
+          "supportsPictureInPicture": true
+        }
+      ],
+      "expo-secure-store",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true
