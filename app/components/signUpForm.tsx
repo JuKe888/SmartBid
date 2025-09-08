@@ -81,7 +81,7 @@ interface SignupFormProps {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>SmartBid</Text>
-      <Text style={styles.subTitle}>Create your account</Text>
+      <Text style={styles.subTitle}>Shop. Sell. Negotiate prices</Text>
 
       <TextInputField label="Email" value={email} onChangeText={setEmail} isEmail />
       <TextInputField label="Password" value={password} onChangeText={setPassword} isPassword />

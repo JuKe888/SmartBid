@@ -81,9 +81,10 @@ useEffect(() => {
       // 1. Delete AWS data
       const res = await fetch("https://0jm8nxjxjc.execute-api.us-west-2.amazonaws.com/del/deleteAccount", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId: user.id }),
       });
+      const responseData = await res.json();
 
       if (!res.ok) {
         throw new Error("Failed to clean up AWS data");
@@ -143,6 +144,10 @@ useEffect(() => {
         )}
       </TouchableOpacity>
 
+      {/* 🔹 Toast + Banner */}
+            {toastVisible && (
+              <Toast message={toastMessage} type={toastType} visible={toastVisible} onHide={() => setToastVisible(false)} />
+            )}
     </View>
   );
 }

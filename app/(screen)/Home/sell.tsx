@@ -199,7 +199,7 @@ const pickImage = async () => {
           </Text>
           <TouchableOpacity
             style={styles.createListingButton}
-            onPress={() => router.push("/(screen)/Home/listProduct")}
+            onPress={() => router.push("/(screen)/listProduct")}
           >
             <Ionicons name="add" size={20} color="#fff" />
             <Text style={styles.createListingButtonText}>Create Listing</Text>
@@ -354,7 +354,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     borderRadius: 12,
     gap: 8,
-    backgroundColor: "#007AFF",
+    backgroundColor: "#ff7d00",
   },
   createListingButtonText: {
     color: "#fff",
@@ -435,7 +435,7 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#007AFF",
+    backgroundColor: "#ff7d00",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,

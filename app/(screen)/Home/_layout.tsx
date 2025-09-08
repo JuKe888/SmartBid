@@ -47,7 +47,7 @@ export default function ProfileLayout() {
       <Stack screenOptions={defaultScreenOptions}>
         <Stack.Screen name="buy" options={{ title: 'Buy Products', headerTitleStyle: { fontSize: 20 }}}/>
         <Stack.Screen name="sell" options={{ title: 'Sell Products', headerTitleStyle: { fontSize: 20 },}}/>
-        <Stack.Screen name="listProduct" options={{title: 'List Product',headerTitleStyle: { fontSize: 20 },headerBackVisible: false,}}/>
+        {/* <Stack.Screen name="listProduct" options={{title: 'List Product',headerTitleStyle: { fontSize: 20 },headerBackVisible: false,}}/> */}
         <Stack.Screen name="upload" options={{ title: 'Upload Media', headerTitleStyle: { fontSize: 20 } }} />
         <Stack.Screen name="friends" options={{ title: 'Invite Friends', headerTitleStyle: { fontSize: 20 } }} />
         <Stack.Screen name="assistant" options={{ title: 'DomiChat', headerTitleStyle: { fontSize: 20 } }} />

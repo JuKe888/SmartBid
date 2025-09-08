@@ -14,6 +14,7 @@ import NetInfo from "@react-native-community/netinfo";
 import Toast from "react-native-toast-message";
 import { PaystackProvider } from "react-native-paystack-webview/production/lib/PaystackProvider";
 import { CartProvider } from "./context/CartContext";
+import { ProductProvider } from "./context/ProductContext";
 
 const tokenCache = {
   async getToken(key: string) {
@@ -161,9 +162,11 @@ export default function RootLayout() {
         <UserProvider>
           <SafeAreaProvider>
             <PaperProvider>
+              <ProductProvider>
               <CartProvider>
                 <InitialLayout />
               </CartProvider>
+              </ProductProvider>
             </PaperProvider>
           </SafeAreaProvider>
         </UserProvider>

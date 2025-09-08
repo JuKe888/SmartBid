@@ -7,6 +7,7 @@ export type Product = {
   description?: string;
   image: string | { uri: string };
   category?: string;
+  subcategory?: string;
   badge?: string;
   source?: 'listing' | 'bid';
   // new seller info

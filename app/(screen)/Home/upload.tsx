@@ -2,17 +2,26 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, Image, Alert, ActivityIndicator,
   StyleSheet, FlatList, Platform, Modal, Pressable, Dimensions,
-  ScrollView, InteractionManager
+  ScrollView, InteractionManager, Linking
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { VideoView, useVideoPlayer } from 'expo-video';
+import { Video, ResizeMode } from 'expo-av';
 import axios from 'axios';
-import { LinearGradient } from 'expo-linear-gradient';
 import { AntDesign, Ionicons, MaterialCommunityIcons, Feather, FontAwesome } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system';
-import * as MediaLibrary from 'expo-media-library';
+import * as MediaLibrary from "expo-media-library";
 import { useAuth } from '@clerk/clerk-expo';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Toast } from '@/app/components/toast';
+
+interface FileItem {
+  key: string;
+  name: string;
+  type: string;
+  url: string;
+  uploadDate: string;
+  status: string;
+}
 
 interface UploadFile {
   uri: string;
@@ -22,39 +31,35 @@ interface UploadFile {
   uploaded?: boolean;
   url?: string;
   key?: string;
-  lastModified?: number;
 }
 
-const VideoPreview = ({ uri }: { uri: string }) => {
-  const player = useVideoPlayer(uri, (player) => {
-    player.play();
-  });
-
-  return (
-    <VideoView
-      style={styles.previewVideo}
-      player={player}
-      allowsFullscreen
-      allowsPictureInPicture
-      contentFit="contain"
-    />
-  );
-};
+const API_GATEWAY_URL = 'https://r1avl09cx9.execute-api.us-west-2.amazonaws.com/devv/profileImage';
 
 export default function FileUploader() {
-  const [files, setFiles] = useState<UploadFile[]>([]);
-  const [uploadedFiles, setUploadedFiles] = useState<UploadFile[]>([]);
+  const [files, setFiles] = useState<FileItem[]>([]);
+  const [selectedFiles, setSelectedFiles] = useState<UploadFile[]>([]);
   const [uploading, setUploading] = useState(false);
-  const [selectionModalVisible, setSelectionModalVisible] = useState(false);
-  const [previewModalVisible, setPreviewModalVisible] = useState(false);
-  const [previewItem, setPreviewItem] = useState<UploadFile | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const videoPlayerRef = useRef<any>(null);
+  const [previewVisible, setPreviewVisible] = useState(false);
+  const [previewItem, setPreviewItem] = useState<FileItem | null>(null);
+  const [selectionVisible, setSelectionVisible] = useState(false);
 
   const { userId, getToken } = useAuth();
-  const API_GATEWAY_URL = 'https://r1avl09cx9.execute-api.us-west-2.amazonaws.com/devv/profileImage';
   const CACHE_KEY = `user_uploads_${userId}`;
+  const videoRef = React.useRef<Video>(null);
+  // ✅ Toast state
+      const [toastVisible, setToastVisible] = useState(false);
+      const [toastMessage, setToastMessage] = useState("");
+      const [toastType, setToastType] = useState<"success" | "error" | "alert" | "info">("info");
+    
+      // ✅ Toast helper
+      const showToast = useCallback((msg: string, type: "success" | "error" | "alert" | "info" = "info") => {
+        setToastMessage(msg);
+        setToastType(type);
+        setToastVisible(true);
+      }, []);
+    
 
   // Load cached files on mount
   useEffect(() => {
@@ -63,12 +68,12 @@ export default function FileUploader() {
         const cachedData = await AsyncStorage.getItem(CACHE_KEY);
         if (cachedData) {
           const parsedData = JSON.parse(cachedData);
-          setUploadedFiles(parsedData);
+          setFiles(parsedData);
         }
       } catch (error) {
         console.error('Error loading cached files:', error);
       } finally {
-        setIsLoading(false);
+        setLoading(false);
       }
       
       fetchUserFiles();
@@ -79,48 +84,174 @@ export default function FileUploader() {
     }
   }, [userId]);
 
-  // Update cache when uploadedFiles changes
+  // Update cache when files change
   useEffect(() => {
-    if (!isLoading && userId) {
-      AsyncStorage.setItem(CACHE_KEY, JSON.stringify(uploadedFiles))
+    if (!loading && userId) {
+      AsyncStorage.setItem(CACHE_KEY, JSON.stringify(files))
         .catch(error => console.error('Error updating cache:', error));
     }
-  }, [uploadedFiles, userId]);
+  }, [files, userId]);
 
-  // Fetch files from server
-  const fetchUserFiles = useCallback(async () => {
-    if (!userId) return;
+ // ✅ FIXED: Fetch files from server with proper TypeScript
+const fetchUserFiles = useCallback(async () => {
+  if (!userId) return;
 
-    try {
-      setRefreshing(true);
-      const token = await getToken();
-      if (!token) return;
-
-      const response = await axios.get(`${API_GATEWAY_URL}/list`, {
-        headers: { Authorization: `Bearer ${token}` },
-        params: { userId }
-      });
-
-      if (response.data?.files) {
-        const serverFiles = response.data.files.map((file: any) => ({
-          ...file,
-          lastModified: Date.now()
-        }));
-
-        await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(serverFiles));
-        setUploadedFiles(serverFiles);
-      }
-    } catch (error) {
-      console.error('Error fetching user files:', error);
-      if (axios.isAxiosError(error) && error.response?.status === 403) {
-        Alert.alert('Error', 'You do not have permission to access these files');
-      }
-    } finally {
-      setRefreshing(false);
+  try {
+    setRefreshing(true);
+    const token = await getToken();
+    if (!token) {
+      console.log('No token available');
+      return;
     }
-  }, [userId, getToken]);
 
-  // Pick images/videos
+    console.log('Token format check:', {
+      length: token.length,
+      startsWith: token.substring(0, 10),
+      isJWT: token.split('.').length === 3
+    });
+
+    // ✅ DEBUG: Check what's actually being sent
+    console.log('Making request to:', API_GATEWAY_URL);
+    
+    // ✅ CORRECT: Simple GET request without /list endpoint
+    const response = await axios.get(API_GATEWAY_URL, {
+      headers: { 
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      // ✅ Add timeout to prevent hanging
+      timeout: 10000
+    });
+
+    console.log('Response received:', response.status, response.data);
+
+    if (response.data?.files) {
+      const serverFiles = response.data.files;
+      console.log('Files received:', serverFiles.length);
+      
+      await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(serverFiles));
+      setFiles(serverFiles);
+    } else {
+      console.log('No files in response:', response.data);
+      setFiles([]);
+    }
+  } catch (error: any) {
+    console.error('Error fetching user files:', error);
+    
+    if (axios.isAxiosError(error)) {
+      console.error('Axios error details:', {
+        status: error.response?.status,
+        data: error.response?.data,
+        message: error.message,
+        config: {
+          url: error.config?.url,
+          headers: error.config?.headers ? {
+            // Safely access headers with proper typing
+            ...(typeof error.config.headers === 'object' ? error.config.headers : {}),
+            // Mask the token for security
+            Authorization: error.config.headers && typeof error.config.headers === 'object' && 'Authorization' in error.config.headers ? 
+              `${String(error.config.headers.Authorization).substring(0, 20)}...` : 
+              'undefined'
+          } : 'undefined'
+        }
+      });
+      
+      if (error.response?.status === 403) {
+        // Try to get a fresh token - sometimes tokens expire or get corrupted
+        try {
+          console.log('Attempting to get fresh token...');
+          // Use proper GetTokenOptions without 'force' property
+          const freshToken = await getToken();
+          if (freshToken && freshToken.split('.').length === 3) {
+            console.log('Retrying with fresh token...');
+            const retryResponse = await axios.get(API_GATEWAY_URL, {
+              headers: { 
+                Authorization: `Bearer ${freshToken}`,
+                'Content-Type': 'application/json'
+              },
+              timeout: 10000
+            });
+            
+            if (retryResponse.data?.files) {
+              const serverFiles = retryResponse.data.files;
+              await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(serverFiles));
+              setFiles(serverFiles);
+              return;
+            }
+          }
+        } catch (retryError) {
+          console.error('Retry failed:', retryError);
+        }
+        
+       showToast('Please sign in again to access your files.', "error");
+      } else if (error.response?.status === 404) {
+        // This is normal - user has no files yet
+        setFiles([]);
+      } else {
+        showToast('Failed to load files. Please check your connection and try again.', "error");
+      }
+    } else {
+      showToast('Failed to connect to server', "error");
+    }
+  } finally {
+    setRefreshing(false);
+  }
+}, [userId, getToken]);
+
+// Add this helper function to validate token format
+const validateToken = (token: string): boolean => {
+  try {
+    // JWT tokens should have 3 parts separated by dots
+    const parts = token.split('.');
+    if (parts.length !== 3) {
+      console.error('Invalid JWT format: expected 3 parts, got', parts.length);
+      return false;
+    }
+
+    // Basic validation - check if it looks like a JWT
+    const header = parts[0];
+    const payload = parts[1];
+    
+    // Simple check - JWT parts should be base64url encoded
+    if (header.length < 10 || payload.length < 10) {
+      console.error('JWT parts too short');
+      return false;
+    }
+
+    return true;
+  } catch (error) {
+    console.error('Token validation error:', error);
+    return false;
+  }
+};
+
+// Temporary debug function to check token issues
+const debugTokenIssue = async () => {
+  try {
+    const token = await getToken();
+    if (!token) return;
+    
+    console.log('=== TOKEN DEBUG INFO ===');
+    console.log('Token length:', token.length);
+    console.log('Token starts with:', token.substring(0, 20));
+    console.log('JWT parts count:', token.split('.').length);
+    
+    // Test if token contains problematic characters
+    const hasPlus = token.includes('+');
+    const hasSlash = token.includes('/');
+    const hasEquals = token.includes('=');
+    console.log('Problematic chars - +:', hasPlus, '/:', hasSlash, '=:', hasEquals);
+  } catch (error) {
+    console.error('Token debug error:', error);
+  }
+};
+
+// Call this in useEffect for debugging
+useEffect(() => {
+  debugTokenIssue();
+}, []);
+
+ // Pick images/videos
   const pickFiles = async () => {
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -143,152 +274,160 @@ export default function FileUploader() {
           size: asset.fileSize || 0,
           uploaded: false
         }));
-        setFiles(prev => [...prev, ...newFiles]);
-        setSelectionModalVisible(true);
+        setSelectedFiles(prev => [...prev, ...newFiles]); // ✅ keep old + add new
+        setSelectionVisible(true);
       }
     } catch (error) {
       console.log('Error picking files:', error);
+      showToast('Failed to pick files', "error");
     }
   };
 
-  // Upload files without retries
-  const uploadFiles = async () => {
-    if (files.length === 0) return;
-    setUploading(true);
+// ✅ FIXED: Upload files with proper TypeScript
+const uploadFiles = async () => {
+  if (selectedFiles.length === 0) return;
+  setUploading(true);
 
-    try {
-      const token = await getToken();
-      if (!token) {
-        Alert.alert('Error', 'Not authenticated');
-        setUploading(false);
-        return;
-      }
-
-      const successfullyUploaded: UploadFile[] = [];
-
-      for (const file of files) {
-        try {
-          const { data } = await axios.post(API_GATEWAY_URL, {
-            filename: `${userId}/${file.name}`,
-            filetype: file.type,
-          }, {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-
-          const { presignedUrl, publicUrl, fileKey } = data;
-          if (!presignedUrl || !publicUrl || !fileKey) {
-            throw new Error("Missing required data from backend");
-          }
-
-          const response = await fetch(file.uri);
-          const blob = await response.blob();
-
-          await axios.put(presignedUrl, blob, {
-            headers: { 'Content-Type': file.type },
-          });
-
-          successfullyUploaded.push({
-            ...file,
-            uploaded: true,
-            url: publicUrl,
-            key: fileKey,
-            lastModified: Date.now()
-          });
-        } catch (error) {
-          console.error(`Error uploading ${file.name}:`, error);
-          // Skip this file and continue with others
-          continue;
-        }
-      }
-
-      // Update UI after all uploads complete
-      InteractionManager.runAfterInteractions(() => {
-        setUploadedFiles(prev => [...successfullyUploaded, ...prev]);
-        setFiles([]);
-        setSelectionModalVisible(false);
-        if (successfullyUploaded.length > 0) {
-          Alert.alert('Success', 'Files uploaded successfully!');
-        } else {
-          Alert.alert('Error', 'No files were uploaded');
-        }
-      });
-    } catch (error) {
-      console.error('Upload error:', error);
-      Alert.alert('Error', 'Failed to upload files');
-    } finally {
+  try {
+    let token = await getToken();
+    if (!token) {
+      showToast('Not authenticated', "error");
       setUploading(false);
-    }
-  };
-
-  // Download file
-  const handleDownload = async (file: UploadFile) => {
-    if (!file.url && !file.key) {
-      Alert.alert('Error', 'File URL or key not available for download.');
       return;
     }
 
-    Alert.alert(
-      "Download File",
-      `Are you sure you want to download "${file.name}"?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        { 
-          text: "Download", 
-          onPress: async () => {
-            let downloadUrl = file.url;
-            
-            if (!downloadUrl && file.key) {
-              try {
-                const token = await getToken();
-                if (!token) {
-                  Alert.alert('Error', 'Not authenticated');
-                  return;
-                }
-                
-                const response = await axios.get(`${API_GATEWAY_URL}/download`, {
-                  headers: { Authorization: `Bearer ${token}` },
-                  params: { fileKey: file.key }
-                });
-                
-                downloadUrl = response.data.downloadUrl;
-              } catch (error) {
-                console.error('Error getting download URL:', error);
-                Alert.alert('Error', 'Failed to get download link');
-                return;
-              }
-            }
+    // Validate token
+    if (!validateToken(token)) {
+      const freshToken = await getToken();
+      if (freshToken && validateToken(freshToken)) {
+        token = freshToken;
+      } else {
+        throw new Error('Invalid token format');
+      }
+    }
 
-            try {
-              const localUri = FileSystem.documentDirectory + file.name;
-              const { uri } = await FileSystem.downloadAsync(downloadUrl!, localUri);
+    console.log('Upload token format check:', {
+      length: token.length,
+      startsWith: token.substring(0, 10),
+      isJWT: token.split('.').length === 3
+    });
 
-              const { status } = await MediaLibrary.requestPermissionsAsync();
-              if (status === 'granted') {
-                await MediaLibrary.saveToLibraryAsync(uri);
-                Alert.alert('Success', 'File saved successfully');
-              } else {
-                Alert.alert('Permission Denied', 'Cannot save without permission');
-              }
-            } catch (error) {
-              console.error('Download error:', error);
-              Alert.alert('Error', 'Failed to download file');
-            }
-          }
+    const successfullyUploaded: FileItem[] = [];
+
+    for (const file of selectedFiles) {
+      try {
+        console.log('Starting upload for:', file.name);
+        
+        // ✅ CORRECT: POST to root endpoint
+        const { data } = await axios.post(API_GATEWAY_URL, {
+          filename: file.name,
+          filetype: file.type,
+        }, {
+          headers: { 
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          timeout: 15000
+        });
+
+        const { presignedUrl, publicUrl, fileKey } = data;
+        if (!presignedUrl) {
+          throw new Error("No presigned URL received");
         }
-      ]
-    );
-  };
 
-  // Delete file without retries
-  const handleDelete = async (file: UploadFile) => {
-    if (!file.key) {
-      Alert.alert('Error', 'Cannot delete file');
+        // Upload file to S3 using presigned URL
+        const response = await fetch(file.uri);
+        const blob = await response.blob();
+
+        await fetch(presignedUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': file.type },
+          body: blob,
+        });
+
+        // Add to successfully uploaded list
+        successfullyUploaded.push({
+          key: fileKey,
+          name: file.name,
+          type: file.type,
+          url: publicUrl,
+          uploadDate: new Date().toISOString(),
+          status: 'COMPLETED'
+        });
+
+        console.log('Upload successful:', file.name);
+
+      } catch (error) {
+        console.error(`Error uploading ${file.name}:`, error);
+        showToast( `Failed to upload ${file.name}`, "error");
+        continue;
+      }
+    }
+
+    // Update UI after all uploads complete
+    InteractionManager.runAfterInteractions(() => {
+      if (successfullyUploaded.length > 0) {
+        setFiles(prev => [...successfullyUploaded, ...prev]);
+        showToast(`${successfullyUploaded.length} file(s) uploaded successfully!`, "success");
+      }
+      setSelectedFiles([]);
+      setSelectionVisible(false);
+    });
+  } catch (error) {
+    console.error('Upload error:', error);
+    showToast( 'Failed to start upload process', "error");
+  } finally {
+    setUploading(false);
+  }
+};
+
+  // ✅ FIXED: Download file
+const handleDownload = async (file: FileItem) => {
+  try {
+    let downloadUrl = file.url;
+
+    if (!downloadUrl) {
+      const token = await getToken();
+      const response = await axios.get(API_GATEWAY_URL, {
+        headers: { Authorization: `Bearer ${token}` },
+        params: { fileKey: file.key }
+      });
+      downloadUrl = response.data.downloadUrl;
+    }
+
+    if (!downloadUrl) {
+      Alert.alert("Error", "No download URL available");
       return;
     }
 
+    // Ask for media library permission
+    const { status } = await MediaLibrary.requestPermissionsAsync();
+    if (status !== "granted") {
+      Alert.alert("Permission Denied", "Allow storage access to save files.");
+      return;
+    }
+
+    // Download file to a temporary path
+    const tempUri = FileSystem.cacheDirectory + file.name;
+    const { uri } = await FileSystem.downloadAsync(downloadUrl, tempUri);
+
+    // Save to Downloads folder
+    const asset = await MediaLibrary.createAssetAsync(uri);
+    await MediaLibrary.createAlbumAsync("Download", asset, false);
+
+    showToast("File saved to Downloads folder.", "success");
+  } catch (error) {
+    console.error("Download error:", error);
+   showToast("Failed to download file", "error");
+  }
+};
+
+
+  // ✅ FIXED: Delete file
+  const handleDelete = async (file: FileItem) => {
     Alert.alert(
-      "Delete",
-      `Delete ${file.name}?`,
+      "Delete File",
+      `Are you sure you want to delete "${file.name}"?`,
       [
         { text: "Cancel", style: "cancel" },
         { 
@@ -297,18 +436,24 @@ export default function FileUploader() {
           onPress: async () => {
             try {
               const token = await getToken();
+              if (!token) {
+                Alert.alert('Error', 'Not authenticated');
+                return;
+              }
+
+              // ✅ CORRECT: DELETE request with fileKey parameter
               await axios.delete(API_GATEWAY_URL, {
                 headers: { Authorization: `Bearer ${token}` },
                 params: { fileKey: file.key }
               });
               
               // Optimistic update
-              setUploadedFiles(prev => prev.filter(f => f.key !== file.key));
+              setFiles(prev => prev.filter(f => f.key !== file.key));
               closePreview();
-              Alert.alert('Success', 'File deleted');
+              showToast('File deleted successfully', "success");
             } catch (error) {
               console.error('Delete error:', error);
-              Alert.alert('Error', 'Failed to delete file');
+              showToast( 'Failed to delete file', "error");
             }
           }
         }
@@ -326,26 +471,28 @@ export default function FileUploader() {
   };
 
   const removeFile = (index: number) => {
-    const newFiles = [...files];
+    const newFiles = [...selectedFiles];
     newFiles.splice(index, 1);
-    setFiles(newFiles);
+    setSelectedFiles(newFiles);
   };
 
-  const openPreview = (item: UploadFile) => {
+  const openPreview = (item: FileItem) => {
     setPreviewItem(item);
-    setPreviewModalVisible(true);
+    setPreviewVisible(true);
   };
 
   const closePreview = () => {
-    if (videoPlayerRef.current) videoPlayerRef.current.pause();
-    setPreviewModalVisible(false);
+    if (videoRef.current) {
+      videoRef.current.pauseAsync();
+    }
+    setPreviewVisible(false);
     setPreviewItem(null);
   };
 
-  // Render functions
-  const renderFileItem = ({ item, index }: { item: UploadFile, index: number }) => (
+  // Render selected file item (for modal)
+  const renderSelectedFileItem = ({ item, index }: { item: UploadFile, index: number }) => (
     <View style={styles.fileItem}>
-      <Pressable onPress={() => openPreview(item)} style={styles.fileThumbnailContainer}>
+      <Pressable onPress={() => {}} style={styles.fileThumbnailContainer}>
         {item.type.startsWith('image/') ? (
           <Image source={{ uri: item.uri }} style={styles.fileThumbnail} />
         ) : (
@@ -353,29 +500,23 @@ export default function FileUploader() {
             <MaterialCommunityIcons name="play-circle" size={40} color="white" />
           </View>
         )}
-        {item.uploaded && (
-          <View style={styles.uploadedBadge}>
-            <AntDesign name="checkcircle" size={20} color="#4CAF50" />
-          </View>
-        )}
       </Pressable>
       <View style={styles.fileInfo}>
         <Text style={styles.fileName} numberOfLines={1}>{item.name}</Text>
         <Text style={styles.fileSize}>{formatFileSize(item.size)}</Text>
-        {!item.uploaded && (
-          <TouchableOpacity onPress={() => removeFile(index)} style={styles.removeButton}>
-            <AntDesign name="closecircle" size={20} color="#F44336" />
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity onPress={() => removeFile(index)} style={styles.removeButton}>
+          <AntDesign name="closecircle" size={20} color="#F44336" />
+        </TouchableOpacity>
       </View>
     </View>
   );
 
-  const renderUploadedItem = ({ item }: { item: UploadFile }) => (
+  // Render uploaded file item
+  const renderUploadedItem = ({ item }: { item: FileItem }) => (
     <Pressable onPress={() => openPreview(item)} style={styles.uploadedItem}>
       {item.type.startsWith('image/') ? (
         <Image 
-          source={{ uri: item.url || item.uri }} 
+          source={{ uri: item.url }} 
           style={styles.uploadedThumbnail} 
           onError={() => fetchUserFiles()}
         />
@@ -397,7 +538,7 @@ export default function FileUploader() {
   );
 
   const renderUploadedFilesSection = () => {
-    if (isLoading) {
+    if (loading) {
       return (
         <View style={styles.centeredMessage}>
           <ActivityIndicator size="large" color="#ff7d00" />
@@ -408,7 +549,7 @@ export default function FileUploader() {
     return (
       <View style={styles.uploadedContainer}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>My Files ({uploadedFiles.length})</Text>
+          <Text style={styles.sectionTitle}>My Files ({files.length})</Text>
           <TouchableOpacity 
             onPress={fetchUserFiles} 
             style={styles.refreshButton}
@@ -421,19 +562,16 @@ export default function FileUploader() {
             )}
           </TouchableOpacity>
         </View>
-        {uploadedFiles.length === 0 ? (
+        {files.length === 0 ? (
           <Text style={styles.noFilesText}>No files uploaded yet</Text>
         ) : (
           <FlatList
-            data={uploadedFiles}
+            data={files}
             renderItem={renderUploadedItem}
-            keyExtractor={(item) => item.key || item.uri}
+            keyExtractor={(item) => item.key}
             numColumns={3}
             columnWrapperStyle={styles.gridRow}
             scrollEnabled={false}
-            initialNumToRender={12}
-            maxToRenderPerBatch={6}
-            windowSize={10}
           />
         )}
       </View>
@@ -457,13 +595,13 @@ export default function FileUploader() {
       <Modal
         animationType="slide"
         transparent={true}
-        visible={selectionModalVisible}
-        onRequestClose={() => setSelectionModalVisible(false)}
+        visible={selectionVisible}
+        onRequestClose={() => setSelectionVisible(false)}
       >
         <View style={styles.modalContainer}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Selected Files ({files.length})</Text>
+              <Text style={styles.modalTitle}>Selected Files ({selectedFiles.length})</Text>
               <TouchableOpacity onPress={pickFiles} style={styles.addMoreButton}>
                 <Feather name="plus" size={20} color="white" />
                 <Text style={styles.addMoreText}>Add More</Text>
@@ -471,8 +609,8 @@ export default function FileUploader() {
             </View>
 
             <FlatList
-              data={files}
-              renderItem={renderFileItem}
+              data={selectedFiles}
+              renderItem={renderSelectedFileItem}
               keyExtractor={(item, index) => item.uri + index.toString()}
               style={styles.modalFileList}
             />
@@ -481,8 +619,8 @@ export default function FileUploader() {
               <TouchableOpacity
                 style={[styles.modalButton, styles.cancelButton]}
                 onPress={() => {
-                  setFiles([]);
-                  setSelectionModalVisible(false);
+                  setSelectedFiles([]);
+                  setSelectionVisible(false);
                 }}
               >
                 <Text style={styles.modalButtonText}>Cancel</Text>
@@ -506,7 +644,7 @@ export default function FileUploader() {
 
       {/* Preview Modal */}
       <Modal
-        visible={previewModalVisible}
+        visible={previewVisible}
         transparent={true}
         onRequestClose={closePreview}
       >
@@ -521,12 +659,19 @@ export default function FileUploader() {
           {previewItem && (
             previewItem.type.startsWith('image/') ? (
               <Image
-                source={{ uri: previewItem.url || previewItem.uri }}
+                source={{ uri: previewItem.url }}
                 style={styles.previewImage}
                 resizeMode="contain"
               />
             ) : (
-              <VideoPreview uri={previewItem.url || previewItem.uri} />
+              <Video
+                ref={videoRef}
+                source={{ uri: previewItem.url }}
+                style={styles.previewVideo}
+                resizeMode={ResizeMode.CONTAIN}
+                useNativeControls
+                isLooping
+              />
             )
           )}
           {previewItem && (
@@ -538,19 +683,21 @@ export default function FileUploader() {
                 <FontAwesome name="download" size={24} color="white" />
                 <Text style={styles.actionButtonText}>Download</Text>
               </TouchableOpacity>
-              {previewItem.key && (
-                <TouchableOpacity 
-                  style={[styles.actionButtonLarge, styles.deleteActionButton]} 
-                  onPress={() => handleDelete(previewItem)}
-                >
-                  <AntDesign name="delete" size={24} color="white" />
-                  <Text style={styles.actionButtonText}>Delete</Text>
-                </TouchableOpacity>
-              )}
+              <TouchableOpacity 
+                style={[styles.actionButtonLarge, styles.deleteActionButton]} 
+                onPress={() => handleDelete(previewItem)}
+              >
+                <AntDesign name="delete" size={24} color="white" />
+                <Text style={styles.actionButtonText}>Delete</Text>
+              </TouchableOpacity>
             </View>
           )}
         </View>
       </Modal>
+       {/* ✅ Toast */}
+            {toastVisible && (
+              <Toast message={toastMessage} type={toastType} visible={toastVisible} onHide={() => setToastVisible(false)} />
+            )}
     </View>
   );
 };
@@ -634,7 +781,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 0.2,
     borderColor: "black",
-     shadowColor: '#000',
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
@@ -657,14 +804,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  uploadedBadge: {
-    position: 'absolute',
-    top: -5,
-    right: -5,
-    backgroundColor: 'white',
-    borderRadius: 10,
-    padding: 2,
-  },
   fileInfo: {
     flex: 1,
   },
@@ -685,7 +824,7 @@ const styles = StyleSheet.create({
   },
   uploadedItem: {
     width: itemSize,
-    height: itemSize + 40,
+    height: itemSize + 55,
     marginBottom: 5,
     alignItems: 'center',
     borderRadius: 10,
@@ -712,7 +851,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   uploadedFileName: {
-    color: 'white',
+    color: '#000',
     fontSize: 12,
     textAlign: 'center',
     marginTop: 5,

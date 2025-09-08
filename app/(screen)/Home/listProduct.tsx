@@ -14,14 +14,17 @@ import {
   TextInput,
   TouchableOpacity,
   TouchableWithoutFeedback,
+  View,
 } from "react-native";
 import { v4 as uuidv4 } from "uuid";
-import { useProduct } from "../../context/ProductContext";
+import { useProduct } from "@/app/context/ProductContext";
 import { Product } from "@/app/utils/types";
 import { useUser } from "@/app/context/userContext";
 import { Toast } from "@/app/components/toast";
 import { db } from "@/app/firebaseConfig"; // ✅ Firestore config
 import { collection, doc, setDoc } from "firebase/firestore";
+import TextInputField from "@/app/components/textInputField";
+import AppButton from "@/app/components/button";
 
 const IMGBB_API_KEY = "68c0a91cfd3bf85d8cef8d4689ef590f";
 
@@ -30,7 +33,7 @@ export default function ListProductScreen() {
   const [price, setPrice] = useState("");
   const [description, setDescription] = useState("");
   const [image, setImage] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [loading, setLoading] = useState(false);
   const { user } = useUser();
   const router = useRouter();
   const { addProduct } = useProduct();
@@ -132,7 +135,7 @@ export default function ListProductScreen() {
       return;
     }
 
-    setIsSubmitting(true);
+    setLoading(true);
 
     let imageUrl = image;
 
@@ -182,7 +185,7 @@ export default function ListProductScreen() {
       console.error("Unexpected error:", error);
       showToast( "An unexpected error occurred. Please try again.", "error");
     } finally {
-      setIsSubmitting(false);
+      setLoading(false);
     }
   };
 
@@ -192,32 +195,26 @@ export default function ListProductScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-        <LinearGradient colors={["#001524", "#103957"]} style={styles.container}>
+        <View style={styles.container}>
           <ScrollView keyboardShouldPersistTaps="handled">
-            <Text style={styles.header}>List Your Product</Text>
+            <Text style={styles.header}>Fill the forms below to create your listing</Text>
 
-            <TextInput
-              placeholder="Product Name"
-              placeholderTextColor="#ccc"
-              style={styles.input}
+            <TextInputField
+              label="Product Name"
               value={name}
               onChangeText={setName}
             />
 
-            <TextInput
-              placeholder="Price (USD)"
-              placeholderTextColor="#ccc"
-              style={styles.input}
-              keyboardType="numeric"
+            <TextInputField
+              label="Price (USD)"
+              isNumPad
               value={price}
               onChangeText={setPrice}
             />
 
-            <TextInput
-              placeholder="Description"
-              placeholderTextColor="#ccc"
-              style={[styles.input, styles.textArea]}
-              multiline
+            <TextInputField
+              label="Description"
+              isMultiline
               numberOfLines={4}
               value={description}
               onChangeText={setDescription}
@@ -231,15 +228,8 @@ export default function ListProductScreen() {
               )}
             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={[styles.button, isSubmitting && styles.buttonDisabled]}
-              onPress={handleSubmit}
-              disabled={isSubmitting}
-            >
-              <Text style={styles.buttonText}>
-                {isSubmitting ? "Listing..." : "List Product"}
-              </Text>
-            </TouchableOpacity>
+            <AppButton label="List Product" onPress={handleSubmit} loading={loading}/>
+            
           </ScrollView>
           {/* ✅ Toast */}
               {toastVisible && (
@@ -250,7 +240,7 @@ export default function ListProductScreen() {
                   onHide={() => setToastVisible(false)}
                 />
               )}
-        </LinearGradient>
+        </View>
       </TouchableWithoutFeedback>
     </KeyboardAvoidingView>
   );
@@ -260,37 +250,32 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: 20,
-    paddingTop: Platform.OS === "android" ? 40 : 60,
+    paddingTop: Platform.OS === "android" ? 20 : 40,
+    backgroundColor: "#e8f1fa"
   },
   header: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: "#fff",
+    fontSize: 16,
+    color: "#333",
     marginBottom: 20,
     textAlign: "center",
-  },
-  input: {
-    backgroundColor: "#193E52",
-    color: "#fff",
-    padding: 12,
-    borderRadius: 8,
-    marginBottom: 15,
   },
   textArea: {
     height: 100,
     textAlignVertical: "top",
   },
   imagePicker: {
-    backgroundColor: "#193E52",
+    backgroundColor: "#c6d2daff",
     height: 150,
     borderRadius: 8,
+    borderColor:"#000",
+    borderWidth:0.3,
     marginBottom: 20,
     justifyContent: "center",
     alignItems: "center",
     overflow: "hidden",
   },
   imagePickerText: {
-    color: "#aaa",
+    color: "#000",
     fontSize: 16,
   },
   imagePreview: {

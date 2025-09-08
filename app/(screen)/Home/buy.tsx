@@ -28,15 +28,40 @@ const ITEM_WIDTH = Dimensions.get("window").width / numColumns - 30;
 const ITEM_HEIGHT = 280; // approximate card height
 
 const CATEGORIES = [
-  "All",
-  "Tops",
-  "Bottoms",
-  "Outerwear",
-  "Shoes",
-  "Activewear",
-  "Accessories",
-  "My Listings",
+  {
+    name: "All",
+    subcategories: [],
+  },
+  {
+    name: "Electronics",
+    subcategories: ["Phones", "Laptops", "Accessories", "Gaming"],
+  },
+  {
+    name: "Fashion",
+    subcategories: ["Men's Clothing", "Women's Clothing", "Shoes", "Bags", "Jewelry"],
+  },
+  {
+    name: "Food",
+    subcategories: ["Cooked Meals", "Snacks", "Drinks", "Item 13"],
+  },
+   {
+    name: "Furniture",
+    subcategories: ["Chairs", "Beds", "Tables"],
+  },
+   {
+    name: "Books & Stationary",
+    subcategories: ["TextBooks", "Novels", "Pens", "NoteBooks"],
+  },
+   {
+    name: "Services",
+    subcategories: ["Tutoring", "Repairs", "Delivery"],
+  },
+  {
+    name: "My Listings",
+    subcategories: [],
+  },
 ];
+
 
 // ✅ Memoized ProductCard
 const ProductCard = React.memo(
@@ -118,6 +143,7 @@ export default function BuyScreen() {
   const router = useRouter();
   const { user } = useUser();
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [selectedSubcategory, setSelectedSubcategory] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const { cartItems, addToCart } = useCart();
   const { products: userProducts } = useProduct();
@@ -202,18 +228,23 @@ export default function BuyScreen() {
 
   // ✅ Apply filters with useMemo
   const filteredProducts = useMemo(() => {
-    return allProducts.filter((p) => {
-      const matchesCategory =
-        selectedCategory === "All"
-          ? true
-          : selectedCategory === "My Listings"
-          ? p.sellerId === user?.userId
-          : p.category === selectedCategory;
+  return allProducts.filter((p) => {
+    const matchesCategory =
+      selectedCategory === "All"
+        ? true
+        : selectedCategory === "My Listings"
+        ? p.sellerId === user?.userId
+        : p.category === selectedCategory;
 
-      const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchesCategory && matchesSearch;
-    });
-  }, [allProducts, selectedCategory, searchQuery, user]);
+    const matchesSubcategory =
+      selectedSubcategory ? p.subcategory === selectedSubcategory : true;
+
+    const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase());
+
+    return matchesCategory && matchesSubcategory && matchesSearch;
+  });
+}, [allProducts, selectedCategory, selectedSubcategory, searchQuery, user]);
+
 
   // ✅ Memoized addToCart
   const handleAddToCart = useCallback(
@@ -249,24 +280,8 @@ export default function BuyScreen() {
         <SearchBar
           placeholder="Search products..."
           value={searchQuery}
-          onChangeText={setSearchQuery} onPress={function (): void {
-            throw new Error("Function not implemented.");
-          } }        />
+          onChangeText={setSearchQuery} onPress={() => console.log("Search pressed")}/>
       </View>
-
-      {/* 🔹 Video Banner */}
-      {/* <View style={styles.videoContainer}>
-        <Video
-          source={require("../../../assets/banner-video.mp4")}
-          style={styles.video}
-          resizeMode={ResizeMode.COVER}
-          shouldPlay
-          isLooping
-          isMuted
-        />
-        <Text style={styles.videoCaption}>45% OFF EVERYTHING</Text>
-        <Text style={styles.termsText}>T&C'S APPLY</Text>
-      </View> */}
 
       <PromoCarousel/>
 
@@ -275,22 +290,59 @@ export default function BuyScreen() {
         <FlatList
           horizontal
           data={CATEGORIES}
-          renderItem={({ item: cat }) => (
+          renderItem={({ item }) => (
             <TouchableOpacity
-              style={[styles.filterButton, selectedCategory === cat && styles.filterButtonActive]}
-              onPress={() => setSelectedCategory(cat)}
+              style={[
+                styles.filterButton,
+                selectedCategory === item.name && styles.filterButtonActive,
+              ]}
+              onPress={() => {
+                setSelectedCategory(item.name);
+                setSelectedSubcategory(null); // reset subcategory when main changes
+              }}
             >
               <Text
-                style={[styles.filterText, selectedCategory === cat && styles.filterTextActive]}
+                 style={[
+                  styles.filterText,
+                  selectedCategory === item.name && styles.filterTextActive,
+                ]}
               >
-                {cat}
+                {item.name}
               </Text>
             </TouchableOpacity>
           )}
-          keyExtractor={(cat) => cat}
+          keyExtractor={(cat) => cat.name}
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ paddingHorizontal: 4 }}
         />
+       {((CATEGORIES.find((c) => c.name === selectedCategory)?.subcategories?.length ?? 0) > 0) && (
+        <FlatList
+          horizontal
+          data={CATEGORIES.find((c) => c.name === selectedCategory)?.subcategories || []}
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              style={[
+                styles.filterButton,
+                selectedSubcategory === item && styles.filterButtonActive,
+              ]}
+              onPress={() => setSelectedSubcategory(item)}
+            >
+              <Text
+                style={[
+                  styles.filterText,
+                  selectedSubcategory === item && styles.filterTextActive,
+                ]}
+              >
+                {item}
+              </Text>
+            </TouchableOpacity>
+          )}
+          keyExtractor={(sub) => sub}
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 4, marginTop: 6 }}
+        />
+      )}
+
       </View>
 
       {/* 🔹 Product Grid */}

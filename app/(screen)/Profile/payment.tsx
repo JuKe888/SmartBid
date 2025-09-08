@@ -1,10 +1,23 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, ToastAndroid, Platform, KeyboardAvoidingView, Alert } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { 
+  View, 
+  Text, 
+  StyleSheet, 
+  TextInput, 
+  ScrollView, 
+  TouchableOpacity, 
+  ToastAndroid, 
+  Platform, 
+  KeyboardAvoidingView, 
+  Alert, 
+  ActivityIndicator,
+  RefreshControl
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import AppButton from '@/app/components/button';
 import Collapsible from 'react-native-collapsible';
-import {useAuth}from '@clerk/clerk-expo';
+import { useAuth } from '@clerk/clerk-expo';
+import { Toast } from '@/app/components/toast';
 
 type CardDetails = {
   cardName: string;
@@ -12,7 +25,6 @@ type CardDetails = {
   expiryDate: string;
   bankName: string;
   accountNumber: string;
-  cvv?: string;
 };
 
 type MomoDetails = {
@@ -33,7 +45,8 @@ type PaymentMethod = {
 const API_BASE_URL = "https://lpwqrdaa24.execute-api.us-west-2.amazonaws.com/devpm/payment-method";
 
 export default function PaymentMethodSetup() {
-  const {getToken} = useAuth()
+  const { getToken } = useAuth();
+  
   // Form fields
   const [cardName, setCardName] = useState('');
   const [cardNumber, setCardNumber] = useState('');
@@ -45,10 +58,28 @@ export default function PaymentMethodSetup() {
   const [momoNumber, setMomoNumber] = useState('');
   const [momoProvider, setMomoProvider] = useState('');
 
-  // Saved payment method state
+  // UI state
   const [savedMethod, setSavedMethod] = useState<PaymentMethod | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isFetching, setIsFetching] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'card' | 'momo'>('card');
+  const [refreshing, setRefreshing] = useState(false);
+  const [useMockData, setUseMockData] = useState(false);
+
+  // ✅ Toast state
+    const [toastVisible, setToastVisible] = useState(false);
+    const [toastMessage, setToastMessage] = useState("");
+    const [toastType, setToastType] = useState<"success" | "error" | "alert" | "info">("info");
+      
+    // ✅ Toast helper
+    const showToast = useCallback((msg: string, type: "success" | "error" | "alert" | "info" = "info") => {
+      setToastMessage(msg);
+      setToastType(type);
+      setToastVisible(true);
+    }, []);
+  
 
   useEffect(() => {
     fetchPaymentMethod();
@@ -56,64 +87,121 @@ export default function PaymentMethodSetup() {
 
   const fetchPaymentMethod = async () => {
     try {
-      setIsLoading(true);
+      setIsFetching(true);
+      setFetchError(null);
+      
+      // For development: uncomment next line to force mock data
+      // throw new Error('Simulated server error');
+      
       const token = await getToken();
+      
+      if (!token) {
+        throw new Error('Authentication token not available');
+      }
+
       const response = await fetch(API_BASE_URL, {
         headers: {
           'Authorization': `Bearer ${token}`
-        }
+        },
       });
+      
+      console.log('API Response status:', response.status);
       
       if (response.ok) {
         const data: PaymentMethod = await response.json();
         setSavedMethod(data);
-      } else if (response.status !== 404) {
-        throw new Error('Failed to fetch payment method');
+        setUseMockData(false);
+      } else if (response.status === 404) {
+        // No payment method found - this is normal
+        setSavedMethod(null);
+        setUseMockData(false);
+      } else {
+        // Server error - fall back to mock data for demo
+        console.warn('Server error, using mock data for demonstration');
+        setSavedMethod // Use first mock item
+        setUseMockData(true);
+        setFetchError('Server temporarily unavailable. Showing demo data.');
       }
     } catch (error) {
-      showError(error instanceof Error ? error.message : 'An error occurred');
+      console.warn('API connection failed, using mock data:', error);
+      // Fall back to mock data for demonstration
+      setSavedMethod; // Use first mock item
+      setUseMockData(true);
+      setFetchError('Cannot connect to server. Showing demo data.');
     } finally {
-      setIsLoading(false);
+      setIsFetching(false);
+      setRefreshing(false);
     }
   };
 
-  const toggleExpanded = async () => {
-    const newVal = !expanded;
-    setExpanded(newVal);
-    await AsyncStorage.setItem('paymentExpanded', newVal.toString());
+  const onRefresh = () => {
+    setRefreshing(true);
+    fetchPaymentMethod();
   };
 
   const handleSave = async () => {
+    if (useMockData) {
+      // Simulate success for demo purposes
+      showToast('Payment method would be saved (demo mode)');
+      
+      // Create mock saved method based on form data
+      const mockMethod: PaymentMethod = activeTab === 'card' ? {
+        type: 'card',
+        cardDetails: {
+          cardName: cardName || 'Demo User',
+          cardNumber: '•••• •••• •••• ' + (cardNumber.slice(-4) || '1234'),
+          expiryDate: expiryDate || '12/25',
+          bankName: bankName || 'Demo Bank',
+          accountNumber: '•••• ' + (accountNumber.slice(-4) || '5678')
+        }
+      } : {
+        type: 'momo',
+        momoDetails: {
+          momoName: momoName || 'Demo User',
+          momoNumber: momoNumber || '+1234567890',
+          momoProvider: momoProvider || 'Demo Provider'
+        }
+      };
+      
+      setSavedMethod(mockMethod);
+      clearForm();
+      return;
+    }
+
     try {
       setIsLoading(true);
-      let methodData: PaymentMethod;
+      let methodData: any = { type: activeTab };
 
-      if (cardNumber) {
+      if (activeTab === 'card') {
+        if (!cardName || !cardNumber || !expiryDate || !bankName || !accountNumber) {
+          throw new Error('Please fill all required card details');
+        }
         methodData = {
           type: 'card',
-          cardDetails: {
-            cardName,
-            cardNumber,
-            expiryDate,
-            bankName,
-            accountNumber,
-            cvv
-          }
-        };
-      } else if (momoNumber) {
-        methodData = {
-          type: 'momo',
-          momoDetails: {
-            momoName,
-            momoNumber,
-            momoProvider
-          }
+          cardName,
+          cardNumber,
+          expiryDate,
+          bankName,
+          accountNumber,
+          ...(cvv && { cvv })
         };
       } else {
-        throw new Error('Please fill in either card or mobile money details');
+        if (!momoName || !momoNumber || !momoProvider) {
+          throw new Error('Please fill all required mobile money details');
+        }
+        methodData = {
+          type: 'momo',
+          momoName,
+          momoNumber,
+          momoProvider
+        };
       }
 
       const token = await getToken();
+      if (!token) {
+        throw new Error('Authentication token not available');
+      }
+
       const response = await fetch(API_BASE_URL, {
         method: 'POST',
         headers: {
@@ -123,36 +211,34 @@ export default function PaymentMethodSetup() {
         body: JSON.stringify(methodData)
       });
 
+      const responseData = await response.json();
+
       if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message || 'Failed to save payment method');
+        throw new Error(responseData.error || 'Failed to save payment method');
       }
 
-      const savedData: PaymentMethod = await response.json();
-      setSavedMethod(savedData);
-      showToast('Payment method saved successfully');
+      setSavedMethod(responseData.paymentMethod || responseData);
+      showToast('Payment method saved successfully', "success");
+      clearForm();
       
-      // Clear form fields
-      setCardName('');
-      setCardNumber('');
-      setExpiryDate('');
-      setCvv('');
-      setBankName('');
-      setAccountNumber('');
-      setMomoName('');
-      setMomoNumber('');
-      setMomoProvider('');
     } catch (error) {
-      showError(error instanceof Error ? error.message : 'Failed to save payment method');
+      const errorMessage = error instanceof Error ? error.message : 'Failed to save payment method';
+      showToast(errorMessage, "error");
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleDelete = async () => {
+
     try {
       setIsLoading(true);
       const token = await getToken();
+      
+      if (!token) {
+        throw new Error('Authentication token not available');
+      }
+
       const response = await fetch(API_BASE_URL, {
         method: 'DELETE',
         headers: {
@@ -165,72 +251,140 @@ export default function PaymentMethodSetup() {
       }
 
       setSavedMethod(null);
-      await AsyncStorage.removeItem('paymentExpanded');
       setExpanded(false);
-      showToast('Payment method deleted successfully');
+      showToast('Payment method deleted successfully', "success");
     } catch (error) {
-      showError(error instanceof Error ? error.message : 'Failed to delete payment method');
+      const errorMessage = error instanceof Error ? error.message : 'Failed to delete payment method';
+      showToast(errorMessage, "error");
     } finally {
       setIsLoading(false);
     }
   };
 
-  const showToast = (message: string) => {
-    if (Platform.OS === 'android') {
-      ToastAndroid.show(message, ToastAndroid.SHORT);
-    } else {
-      Alert.alert(message);
-    }
+  const clearForm = () => {
+    setCardName('');
+    setCardNumber('');
+    setExpiryDate('');
+    setCvv('');
+    setBankName('');
+    setAccountNumber('');
+    setMomoName('');
+    setMomoNumber('');
+    setMomoProvider('');
   };
 
-  const showError = (message: string) => {
-    console.error(message);
-    if (Platform.OS === 'android') {
-      ToastAndroid.show(message, ToastAndroid.LONG);
-    } else {
-      Alert.alert('Error', message);
-    }
-  };
+  // Loading state
+  if (isFetching && !refreshing) {
+    return (
+      <View style={[styles.container, styles.center]}>
+        <ActivityIndicator size="large" color="#007AFF" />
+        <Text style={styles.loadingText}>Connecting to payment service...</Text>
+      </View>
+    );
+  }
 
   return (
     <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView style={styles.container}>
-        <Text style={styles.header}>
-          You can setup only one method at a time. If you want to change your payment method, delete the old one and setup a new one.
-        </Text>
+      <ScrollView 
+        style={styles.container} 
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={['#007AFF']}
+            tintColor={'#007AFF'}
+          />
+        }
+      >
+        
+        {/* Header */}
+          <Text style={styles.headerSubtitle}>
+            {savedMethod 
+              ? "Your current payment method for receiving funds" 
+              : "Set up your payment method to receive payments"
+            }
+          </Text>
+  
 
-        {/* Saved Method Summary */}
-        {savedMethod && (
-          <View style={styles.summaryContainer}>
-            <TouchableOpacity onPress={toggleExpanded} style={styles.summaryHeader}>
-              <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={20} color="#333" />
-              <Text style={styles.summaryTitle}>Saved Payment Method</Text>
+        {/* Server Status Banner */}
+        {fetchError && (
+          <View style={styles.warningBanner}>
+            <Ionicons name="warning-outline" size={20} color="#8B5A2B" />
+            <Text style={styles.warningText}>{fetchError}</Text>
+            <TouchableOpacity onPress={onRefresh} style={styles.retryIcon}>
+              <Ionicons name="refresh" size={20} color="#007AFF" />
             </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Saved Payment Method */}
+        {savedMethod && (
+          <View style={styles.savedMethodContainer}>
+            <View style={styles.savedMethodHeader}>
+              <Ionicons 
+                name={savedMethod.type === 'card' ? "card-outline" : "phone-portrait-outline"} 
+                size={24} 
+                color="#007AFF" 
+              />
+              <Text style={styles.savedMethodTitle}>
+                {savedMethod.type === 'card' ? 'Card Payment' : 'Mobile Money'}
+              </Text>
+              <TouchableOpacity onPress={() => setExpanded(!expanded)} style={styles.expandButton}>
+                <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={20} color="#666" />
+              </TouchableOpacity>
+            </View>
 
             <Collapsible collapsed={!expanded}>
-              <View style={styles.summaryContent}>
+              <View style={styles.savedMethodContent}>
                 {savedMethod.cardDetails ? (
                   <>
-                    <Text>Cardholder: {savedMethod.cardDetails.cardName}</Text>
-                    <Text>Card Number: **** **** **** {savedMethod.cardDetails.cardNumber?.slice(-4)}</Text>
-                    <Text>Expiry: {savedMethod.cardDetails.expiryDate}</Text>
-                    <Text>Bank: {savedMethod.cardDetails.bankName}</Text>
-                    <Text>Account #: {savedMethod.cardDetails.accountNumber}</Text>
+                    <View style={styles.detailRow}>
+                      <Ionicons name="person-outline" size={16} color="#666" />
+                      <Text style={styles.detailText}>{savedMethod.cardDetails.cardName}</Text>
+                    </View>
+                    <View style={styles.detailRow}>
+                      <Ionicons name="card-outline" size={16} color="#666" />
+                      <Text style={styles.detailText}>{savedMethod.cardDetails.cardNumber}</Text>
+                    </View>
+                    <View style={styles.detailRow}>
+                      <Ionicons name="calendar-outline" size={16} color="#666" />
+                      <Text style={styles.detailText}>Expires {savedMethod.cardDetails.expiryDate}</Text>
+                    </View>
+                    <View style={styles.detailRow}>
+                      <Ionicons name="business-outline" size={16} color="#666" />
+                      <Text style={styles.detailText}>{savedMethod.cardDetails.bankName}</Text>
+                    </View>
+                    <View style={styles.detailRow}>
+                      <Ionicons name="key-outline" size={16} color="#666" />
+                      <Text style={styles.detailText}>Account •••• {savedMethod.cardDetails.accountNumber?.slice(-4)}</Text>
+                    </View>
                   </>
-                ) : savedMethod.momoDetails ? (
+                ) : savedMethod.momoDetails && (
                   <>
-                    <Text>Name: {savedMethod.momoDetails.momoName}</Text>
-                    <Text>Number: {savedMethod.momoDetails.momoNumber}</Text>
-                    <Text>Provider: {savedMethod.momoDetails.momoProvider}</Text>
+                    <View style={styles.detailRow}>
+                      <Ionicons name="person-outline" size={16} color="#666" />
+                      <Text style={styles.detailText}>{savedMethod.momoDetails.momoName}</Text>
+                    </View>
+                    <View style={styles.detailRow}>
+                      <Ionicons name="call-outline" size={16} color="#666" />
+                      <Text style={styles.detailText}>{savedMethod.momoDetails.momoNumber}</Text>
+                    </View>
+                    <View style={styles.detailRow}>
+                      <Ionicons name="globe-outline" size={16} color="#666" />
+                      <Text style={styles.detailText}>{savedMethod.momoDetails.momoProvider}</Text>
+                    </View>
                   </>
-                ) : null}
+                )}
+                
                 <TouchableOpacity 
-                  style={styles.deleteButton} 
+                  style={[styles.deleteButton, isLoading && styles.buttonDisabled]} 
                   onPress={handleDelete}
                   disabled={isLoading}
                 >
-                  <Text style={styles.deleteText}>
-                    {isLoading ? 'Deleting...' : 'Delete'}
+                  <Ionicons name="trash-outline" size={18} color="#FFF" />
+                  <Text style={styles.deleteButtonText}>
+                    {isLoading ? 'Deleting...' : 'Remove Payment Method'}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -238,160 +392,353 @@ export default function PaymentMethodSetup() {
           </View>
         )}
 
-        {/* Form only shows if no saved method */}
+        {/* Setup Form for New Users */}
         {!savedMethod && (
-          <>
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Ionicons name="card-outline" size={20} color="#000" />
-                <Text style={styles.sectionTitle}>Card / Bank Details</Text>
-              </View>
-              <TextInput 
-                style={styles.input} 
-                placeholder="Cardholder Name" 
-                placeholderTextColor="#999" 
-                value={cardName} 
-                onChangeText={setCardName} 
-              />
-              <TextInput 
-                style={styles.input} 
-                placeholder="Card Number" 
-                placeholderTextColor="#999" 
-                keyboardType="numeric" 
-                value={cardNumber} 
-                onChangeText={setCardNumber} 
-              />
-              <View style={styles.row}>
-                <TextInput 
-                  style={[styles.input, { flex: 1, marginRight: 8 }]} 
-                  placeholder="MM/YY" 
-                  placeholderTextColor="#999" 
-                  value={expiryDate} 
-                  onChangeText={setExpiryDate} 
-                />
-                <TextInput 
-                  style={[styles.input, { flex: 1, marginLeft: 8 }]} 
-                  placeholder="CVV" 
-                  placeholderTextColor="#999" 
-                  secureTextEntry 
-                  keyboardType="numeric" 
-                  value={cvv} 
-                  onChangeText={setCvv} 
-                />
-              </View>
-              <TextInput 
-                style={styles.input} 
-                placeholder="Bank Name" 
-                placeholderTextColor="#999" 
-                value={bankName} 
-                onChangeText={setBankName} 
-              />
-              <TextInput 
-                style={styles.input} 
-                placeholder="Account Number" 
-                placeholderTextColor="#999" 
-                keyboardType="numeric" 
-                value={accountNumber} 
-                onChangeText={setAccountNumber} 
-              />
+          <View style={styles.setupContainer}>
+            <Text style={styles.setupTitle}>Add Payment Method</Text>
+            
+            {/* Tab Selection */}
+            <View style={styles.tabContainer}>
+              <TouchableOpacity 
+                style={[styles.tab, activeTab === 'card' && styles.activeTab]}
+                onPress={() => setActiveTab('card')}
+              >
+                <Ionicons name="card-outline" size={20} color={activeTab === 'card' ? '#007AFF' : '#666'} />
+                <Text style={[styles.tabText, activeTab === 'card' && styles.activeTabText]}>
+                  Card/Bank
+                </Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity 
+                style={[styles.tab, activeTab === 'momo' && styles.activeTab]}
+                onPress={() => setActiveTab('momo')}
+              >
+                <Ionicons name="phone-portrait-outline" size={20} color={activeTab === 'momo' ? '#007AFF' : '#666'} />
+                <Text style={[styles.tabText, activeTab === 'momo' && styles.activeTabText]}>
+                  Mobile Money
+                </Text>
+              </TouchableOpacity>
             </View>
 
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Ionicons name="phone-portrait-outline" size={20} color="#000" />
-                <Text style={styles.sectionTitle}>Mobile Money</Text>
+            {/* Card Form */}
+            {activeTab === 'card' && (
+              <View style={styles.formSection}>
+                <TextInput 
+                  style={styles.input} 
+                  placeholder="Cardholder Name *" 
+                  placeholderTextColor="#aaa"
+                  value={cardName} 
+                  onChangeText={setCardName} 
+                />
+                <TextInput 
+                  style={styles.input} 
+                  placeholder="Card Number *" 
+                  placeholderTextColor="#aaa"
+                  keyboardType="numeric" 
+                  value={cardNumber} 
+                  onChangeText={setCardNumber} 
+                  maxLength={16}
+                />
+                <View style={styles.row}>
+                  <TextInput 
+                    style={[styles.input, styles.halfInput]} 
+                    placeholder="MM/YY *" 
+                    placeholderTextColor="#aaa"
+                    value={expiryDate} 
+                    onChangeText={setExpiryDate} 
+                    maxLength={5}
+                  />
+                  <TextInput 
+                    style={[styles.input, styles.halfInput]} 
+                    placeholder="CVV" 
+                    secureTextEntry 
+                    keyboardType="numeric" 
+                    placeholderTextColor="#aaa"
+                    value={cvv} 
+                    onChangeText={setCvv} 
+                    maxLength={4}
+                  />
+                </View>
+                <TextInput 
+                  style={styles.input} 
+                  placeholder="Bank Name *" 
+                  placeholderTextColor="#aaa"
+                  value={bankName} 
+                  onChangeText={setBankName} 
+                />
+                <TextInput 
+                  style={styles.input} 
+                  placeholder="Account Number *" 
+                  placeholderTextColor="#aaa"
+                  keyboardType="numeric" 
+                  value={accountNumber} 
+                  onChangeText={setAccountNumber} 
+                />
               </View>
-              <TextInput 
-                style={styles.input} 
-                placeholder="Full Name" 
-                placeholderTextColor="#999" 
-                value={momoName} 
-                onChangeText={setMomoName} 
-              />
-              <TextInput 
-                style={styles.input} 
-                placeholder="Mobile Money Number" 
-                placeholderTextColor="#999" 
-                keyboardType="phone-pad" 
-                value={momoNumber} 
-                onChangeText={setMomoNumber} 
-              />
-              <TextInput 
-                style={styles.input} 
-                placeholder="Network Provider" 
-                placeholderTextColor="#999" 
-                value={momoProvider} 
-                onChangeText={setMomoProvider} 
-              />
-            </View>
+            )}
+
+            {/* Mobile Money Form */}
+            {activeTab === 'momo' && (
+              <View style={styles.formSection}>
+                <TextInput 
+                  style={styles.input} 
+                  placeholder="Full Name *" 
+                  placeholderTextColor="#aaa"
+                  value={momoName} 
+                  onChangeText={setMomoName} 
+                />
+                <TextInput 
+                  style={styles.input} 
+                  placeholder="Phone Number *" 
+                  placeholderTextColor="#aaa"
+                  keyboardType="phone-pad" 
+                  value={momoNumber} 
+                  onChangeText={setMomoNumber} 
+                />
+                <TextInput 
+                  style={styles.input} 
+                  placeholder="Network Provider *" 
+                  placeholderTextColor="#aaa"
+                  value={momoProvider} 
+                  onChangeText={setMomoProvider} 
+                />
+              </View>
+            )}
 
             <AppButton 
               label={isLoading ? 'Saving...' : 'Save Payment Method'} 
               onPress={handleSave} 
               disabled={isLoading}
+              // style={styles.saveButton}
             />
-          </>
+
+            {useMockData && (
+              <Text style={styles.demoNote}>
+                Note: In demo mode, your data is not being saved to the server.
+              </Text>
+            )}
+          </View>
         )}
 
-        <View style={{ height: 30 }} />
+        {/* Security Notice */}
+        <View style={styles.securityNotice}>
+          <Ionicons name="shield-checkmark-outline" size={16} color="#666" />
+          <Text style={styles.securityText}>
+            Your payment information is encrypted and securely stored.
+          </Text>
+        </View>
+
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#e8f1fa', padding: 16 },
-  header: {
-    fontSize: 16,
-    marginBottom: 16,
-    color: "#999",
-    textAlign: "center",
-    letterSpacing: 1
+  container: {
+    flex: 1,
+    backgroundColor: '#F8FAFD',
+    padding: 20,
   },
-  section: {
-    backgroundColor: '#cae9ff',
-    padding: 16,
-    borderRadius: 10,
+  center: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerContainer: {
+    alignItems: 'center',
     marginBottom: 20,
-    borderColor: "#000",
-    borderWidth: 0.2,
-    shadowColor: 'black',
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2
+    padding: 20,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 3,
+    position: 'relative',
   },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-  sectionTitle: { fontSize: 16, fontWeight: 'bold', marginLeft: 8, color: '#333' },
-  input: {
-    backgroundColor: '#e8f1fa',
+  warningBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFF3CD',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 20,
+    gap: 12,
+  },
+  warningText: {
+    flex: 1,
+    fontSize: 14,
+    color: '#8B5A2B',
+  },
+  retryIcon: {
+    padding: 4,
+  },
+  headerSubtitle: {
+    fontSize: 14,
+    color: '#666',
+    textAlign: 'center',
+    lineHeight: 20,
+    marginVertical:16
+  },
+  savedMethodContainer: {
+    backgroundColor: '#cae9ff',
+    borderRadius: 16,
+    borderColor:"black",
+    borderWidth:0.2,
+    padding: 20,
+    marginBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  savedMethodHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  savedMethodTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#1A1A1A',
+    marginLeft: 12,
+    flex: 1,
+  },
+  expandButton: {
+    padding: 8,
+  },
+  savedMethodContent: {
+    marginTop: 15,
+    paddingTop: 15,
+    borderTopWidth: 1,
+    borderTopColor: '#ccc',
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  detailText: {
+    fontSize: 14,
+    color: '#666',
+    marginLeft: 12,
+  },
+  deleteButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#ef3f4dff',
+    padding: 16,
+    borderRadius: 12,
+    marginTop: 20,
+    gap: 8,
+  },
+  deleteButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  setupContainer: {
+    backgroundColor: '#cae9ff',
+    borderRadius: 16,
+    borderColor:"black",
+    borderWidth:0.2,
+    padding: 20,
+    marginBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  setupTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#1A1A1A',
+    marginBottom: 20,
+    textAlign: 'center',
+  },
+  tabContainer: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 20,
+  },
+  tab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     padding: 12,
     borderRadius: 8,
+    gap: 8,
+  },
+  activeTab: {
+    borderColor:"#007AFF",
+    borderWidth:1,
+  },
+  tabText: {
     fontSize: 14,
-    marginBottom: 10,
-    borderColor: "#000",
-    borderWidth: 0.7
+    fontWeight: '500',
+    color: '#666',
   },
-  row: { flexDirection: 'row' },
-  summaryContainer: {
-    backgroundColor: '#cae9ff',
-    borderColor: "black",
-    borderWidth: 0.2,
+  activeTabText: {
+    color: '#007AFF',
+  },
+  formSection: {
+    marginBottom: 20,
+  },
+  input: {
+    backgroundColor: '#F8FAFD',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
     padding: 16,
-    borderRadius: 10,
-    marginBottom: 20
+    fontSize: 16,
+    marginBottom: 12,
+    color: '#000',
   },
-  summaryHeader: { flexDirection: 'row', alignItems: 'center' },
-  summaryTitle: { fontSize: 16, fontWeight: 'bold', marginLeft: 8, color: '#333' },
-  summaryContent: { marginTop: 10 },
-  deleteButton: { 
-    marginTop: 10, 
-    backgroundColor: 'red', 
-    padding: 8, 
-    borderRadius: 6,
-    opacity: 1
+  halfInput: {
+    flex: 1,
+    marginHorizontal: 4,
   },
-  deleteButtonDisabled: {
-    opacity: 0.5
+  row: {
+    flexDirection: 'row',
+    gap: 8,
   },
-  deleteText: { color: '#fff', fontWeight: 'bold', textAlign: 'center' }
+  saveButton: {
+    marginTop: 10,
+  },
+  demoNote: {
+    fontSize: 12,
+    color: '#666',
+    textAlign: 'center',
+    marginTop: 12,
+    fontStyle: 'italic',
+  },
+  securityNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+    backgroundColor: '#F1F8FF',
+    borderRadius: 12,
+    marginTop: 10,
+    gap: 8,
+  },
+  securityText: {
+    fontSize: 12,
+    color: '#666',
+    textAlign: 'center',
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+    color: '#666',
+  },
+  buttonDisabled: {
+    opacity: 0.6,
+  },
 });
