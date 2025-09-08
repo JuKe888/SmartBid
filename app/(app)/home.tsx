@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Image, ImageBackground, Pressable, TouchableOpa
 import { LinearGradient } from 'expo-linear-gradient';
 import SearchBar from '../components/searchBar';
 import NotificationIcon from '../components/notificationIcon';
-import { AntDesign, Ionicons } from '@expo/vector-icons';
+import { AntDesign, Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { InAppMessageClickEvent, OneSignal, } from 'react-native-onesignal';
 import { useUser } from '../context/userContext';
@@ -109,13 +109,18 @@ export default function HomeScreen() {
     <View style={[styles.container, { backgroundColor: theme.colors.secondary }]}>
       {/* Header */}
       <View style={styles.header}>
+
         <TouchableOpacity onPress={() => router.push('/(screen)/Home/reward')}>
           <AntDesign name='gift' size={30} color="#ff7d00"/>
         </TouchableOpacity>
-        <SearchBar value={searchText} onChangeText={setSearchText} onPress={function (): void {
-          throw new Error('Function not implemented.');
-        } } />
+
+        <View style={{flexDirection: "row", gap: 5, justifyContent:"center", alignItems:"center"}}>
+          <Text style={{fontSize:30, fontWeight:"bold"}}>SmartBid</Text>
+          <MaterialIcons name='gavel' size={24} color={"#ff7d00"}/>
+        </View>
+
         <NotificationIcon onPress={handleNotificationPress} />
+
       </View>
 
       {/* Grid Layout */}
@@ -219,7 +224,7 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    justifyContent:"space-between"
   },
   avatar: {
     width: 50,

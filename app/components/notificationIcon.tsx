@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 export default function NotificationIcon({ onPress }: any) {
   return (
     <TouchableOpacity onPress={onPress}>
-      <Ionicons name="notifications-outline" size={30} color="#ff8500" />
+      <Ionicons name="notifications-outline" size={30} color="#ff7d00" />
     </TouchableOpacity>
   );
 }

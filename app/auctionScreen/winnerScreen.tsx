@@ -95,7 +95,7 @@ const styles = StyleSheet.create({
   content: {
     width: '100%',
     borderRadius: 15,
-    padding: 30,
+    padding: 20,
     alignItems: 'center',
   },
   trophyImage: {
@@ -111,8 +111,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   itemImage: {
-    width: 150,
-    height: 150,
+    width: "100%",
+    height: 200,
     borderRadius: 10,
     marginBottom: 10,
   },

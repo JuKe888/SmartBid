@@ -53,6 +53,23 @@ export default function BiddingScreen() {
     setToastVisible(true);
   }, []);
 
+  // filter bid events
+  const [filter, setFilter] = useState<"all" | "hour" | "day" | "week" | "month" | "started">("all");
+
+  
+const filteredBids = bids.filter((bid) => {
+  const now = new Date().getTime();
+  const start = new Date(bid.startTime).getTime();
+  const end = new Date(bid.endTime).getTime();
+
+  if (filter === "hour") return end - now <= 60 * 60 * 1000;
+  if (filter === "day") return end - now <= 24 * 60 * 60 * 1000;
+  if (filter === "week") return end - now <= 7 * 24 * 60 * 60 * 1000;
+  if (filter === "month") return end - now <= 30 * 24 * 60 * 60 * 1000;
+  if (filter === "started") return start <= now && end > now;
+  return true;
+});
+
 
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = async () => {
@@ -220,29 +237,45 @@ export default function BiddingScreen() {
 const fetchBidEvents = async () => {
   try {
     const res = await fetch("https://eutejxpr61.execute-api.us-west-2.amazonaws.com/dev/bid-events");
-    
     if (!res.ok) {
       const errorData = await res.json();
       throw new Error(errorData.message || "Failed to fetch bid events");
     }
 
     const data = await res.json();
-    
-    // Map API response to your BidEvent interface
-    const formattedBids = data.map((item: any) => ({
-      id: item.bidEventId,
-      title: item.title,
-      image: item.productImage,
-      startTime: item.startTime,
-      endTime: item.endTime,
-      startingPrice: Number(item.startingPrice),
-    }));
+    const now = new Date().getTime();
 
-    setBids(formattedBids);
+    const formattedBids = await Promise.all(
+      data.map(async (item: any) => {
+        const bid = {
+          id: item.bidEventId,
+          title: item.title,
+          image: item.productImage,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          startingPrice: Number(item.startingPrice),
+          maxPrice: Number(item.maxPrice),
+        };
+
+        // If expired → delete from DB
+        if (new Date(item.endTime).getTime() < now) {
+          await fetch(
+            `https://eutejxpr61.execute-api.us-west-2.amazonaws.com/dev/bid-events?bidEventId=${bid.id}&sellerId=${item.sellerId}`,
+            { method: "DELETE" }
+          );
+          return null; // Exclude from UI
+        }
+
+        return bid;
+      })
+    );
+
+    setBids(formattedBids.filter(Boolean)); // Remove nulls
   } catch (error) {
     console.error("Fetch error:", error);
   }
 };
+
 
   return (
     <View style={[styles.container, {backgroundColor: theme.colors.secondary}]}>
@@ -252,6 +285,19 @@ const fetchBidEvents = async () => {
       >
         <AntDesign name="infocirlceo" size={20} color="#ff7d00" />
       </TouchableOpacity>
+
+      <View style={{ flexDirection: "row", marginBottom: 10, justifyContent:"space-evenly" }}>
+      {["all", "hour", "day", "week", "month", "started"].map((f) => (
+        <TouchableOpacity
+          key={f}
+          style={{ marginRight: 8, padding: 6, backgroundColor: filter === f ? "#ff7d00" : "#e8f1fa", borderRadius: 6 }}
+          onPress={() => setFilter(f as any)}
+        >
+          <Text style={{ color: filter === f ? "#fff" : "#000" }}>{f}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+
 
       {/* Tooltip for the infoIcon to brief users on how bidding works */}
       {showBiddingTips && (
@@ -303,7 +349,7 @@ const fetchBidEvents = async () => {
         )}
               
       <FlatList
-        data={bids}
+        data={filteredBids}
         refreshing={refreshing}
   onRefresh={onRefresh}
         keyExtractor={(item) => item.id}
@@ -514,7 +560,8 @@ function BidEventCard({ bid, onEdit, onDelete }: { bid: BidEvent; onEdit: (bid: 
                 title: bid.title,
                 image: encodeURIComponent(bid.image), // Local URI instead of base64
                 endTime: bid.endTime,
-                maxPrice: bid.maxPrice
+                maxPrice: bid.maxPrice.toString(),
+                startingPrice: bid.startingPrice.toString()
               }
             });
           }}

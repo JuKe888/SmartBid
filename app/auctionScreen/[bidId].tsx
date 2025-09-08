@@ -17,14 +17,17 @@ type BidMessage = {
 };
 
 export default function BiddingPage() {
-  const { bidId, title, image, endTime, maxPrice } = useLocalSearchParams();
-  const parsedMaxPrice = maxPrice ? parseFloat(Array.isArray(maxPrice) ? maxPrice[0] : maxPrice) : undefined;
+  const { bidId, title, image, endTime, maxPrice, startingPrice } = useLocalSearchParams();
+  const parsedStartingPrice = startingPrice
+  ? parseFloat(Array.isArray(startingPrice) ? startingPrice[0] : startingPrice)
+  : 0;
+  const parsedMaxPrice = parseFloat(maxPrice as string);
   const { user } = useUser();
   const userId = user?.id;
   const userEmail = user?.primaryEmailAddress?.emailAddress
 
   const [bidAmount, setBidAmount] = useState("");
-  const [currentBid, setCurrentBid] = useState(100);
+  const [currentBid, setCurrentBid] = useState(parsedStartingPrice);
   const [bidHistory, setBidHistory] = useState<BidMessage[]>([]);
   const [timeLeft, setTimeLeft] = useState<number>(0);
   
@@ -74,7 +77,7 @@ export default function BiddingPage() {
             console.log('Email:', userEmail);
             console.log('Comparison:', winningBid?.id, '===', userId, '=>', winningBid?.id === userId);
 
-            router.push({
+            router.replace({
               pathname: "/auctionScreen/winnerScreen",
               params: {
                 isWinner: winningBid?.id === userId ? "true" : "false",
@@ -103,8 +106,10 @@ export default function BiddingPage() {
     const listener = {
       message: (event: { message: BidMessage }) => {
         const { amount, id, time } = event.message;
-        setCurrentBid(amount);
-        setBidHistory((prev) => [{ amount, id, time }, ...prev]);
+         if (!parsedMaxPrice || amount <= parsedMaxPrice) {
+      setCurrentBid(amount);
+      setBidHistory((prev) => [{ amount, id, time }, ...prev]);
+    }
       },
     };
     pubnub.addListener(listener);

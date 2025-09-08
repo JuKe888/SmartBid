@@ -1,22 +1,36 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { View, Text, TextInput, Button, Alert, StyleSheet } from 'react-native';
-import { useUser } from '@clerk/clerk-expo';
+import { useUser, useAuth } from '@clerk/clerk-expo';
 import TextInputField from '@/app/components/textInputField';
 import AppButton from '@/app/components/button';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '@/app/context/ThemeContext';
+import { router } from 'expo-router';
+import { Toast } from '@/app/components/toast';
 
 export default function ChangePasswordScreen() {
   const { user } = useUser();
+  const {signOut} = useAuth()
   const {theme}= useTheme()
   const [newPassword, setNewPassword] = useState('');
   const [oldPassword, setOldPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
+   // ✅ Toast state
+    const [toastVisible, setToastVisible] = useState(false);
+    const [toastMessage, setToastMessage] = useState("");
+    const [toastType, setToastType] = useState<"success" | "error" | "alert" | "info">("info");
+      
+    // ✅ Toast helper
+    const showToast = useCallback((msg: string, type: "success" | "error" | "alert" | "info" = "info") => {
+      setToastMessage(msg);
+      setToastType(type);
+      setToastVisible(true);
+    }, []);
 
   const handleChangePassword = async () => {
     if (newPassword !== confirmPassword) {
-      Alert.alert('Passwords do not match');
+      showToast('Passwords do not match', "error");
       return;
     }
 
@@ -25,13 +39,15 @@ export default function ChangePasswordScreen() {
     setLoading(true);
     try {
       await user.updatePassword({ currentPassword: oldPassword, newPassword });
-      Alert.alert('Success', 'Password changed successfully');
+      showToast('Password changed successfully! Login again', "success");
       setOldPassword('')
       setNewPassword('');
       setConfirmPassword('');
+      await signOut()
+      router.replace("/(auth)/sign-up");
     } catch (error: any) {
       console.error(error);
-      Alert.alert('Error', error.errors?.[0]?.message || 'Password change failed');
+      showToast(error.errors?.[0]?.message || 'Password change failed', "error");
     } finally {
       setLoading(false);
     }
@@ -68,6 +84,11 @@ export default function ChangePasswordScreen() {
         onPress={handleChangePassword}
         loading={loading}
       />
+      
+      {/* 🔹 Toast + Banner */}
+      {toastVisible && (
+        <Toast message={toastMessage} type={toastType} visible={toastVisible} onHide={() => setToastVisible(false)} />
+      )}
     </View>
   );
 }

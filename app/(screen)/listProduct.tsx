@@ -181,7 +181,7 @@ const handleSubmit = async () => {
     const productRef = doc(collection(db, "products"), product.id);
     await setDoc(productRef, product);
 
-    addProduct(product);
+    // addProduct(product);
     setName("");
     setPrice("");
     setDescription("");
@@ -190,7 +190,7 @@ const handleSubmit = async () => {
     setSubcategory("");
 
     showToast("Product listed successfully!", "success");
-    router.push("/(screen)/Home/sell");
+    router.back();
   } catch (error) {
     console.error("Unexpected error:", error);
     showToast("An unexpected error occurred. Please try again.", "error");

@@ -221,10 +221,20 @@ export default function BuyScreen() {
   );
 
   // ✅ Merge products with useMemo
-  const allProducts = useMemo(
-    () => [...productsFromDB, ...formattedUserProducts],
-    [productsFromDB, formattedUserProducts]
-  );
+  const allProducts = useMemo(() => {
+    const merged = [...productsFromDB, ...formattedUserProducts];
+
+    // Deduplicate by ID
+    const unique = merged.reduce((acc: Product[], curr) => {
+      if (!acc.find((p) => p.id === curr.id)) {
+        acc.push(curr);
+      }
+      return acc;
+    }, []);
+
+    return unique;
+  }, [productsFromDB, formattedUserProducts]);
+
 
   // ✅ Apply filters with useMemo
   const filteredProducts = useMemo(() => {

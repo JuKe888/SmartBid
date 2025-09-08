@@ -218,7 +218,7 @@ const pickImage = async () => {
       {myProducts.length > 0 && (
         <TouchableOpacity
           style={styles.floatingButton}
-          onPress={() => router.push("/(screen)/Home/listProduct")}
+          onPress={() => router.push("/(screen)/listProduct")}
         >
           <Ionicons name="add" size={24} color="#fff" />
         </TouchableOpacity>
