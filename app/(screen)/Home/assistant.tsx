@@ -1,9 +1,8 @@
-import TextInputField from "@/app/components/textInputField";
 import { FontAwesome, Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { createMaterialTopTabNavigator } from "@react-navigation/material-top-tabs";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useState } from "react";
-import { View, Text, StyleSheet, Image, TouchableOpacity, KeyboardAvoidingView, Platform, TextInput, ScrollView } from "react-native";
+import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 
 // Create tab navigator
 const Tab = createMaterialTopTabNavigator();
@@ -302,7 +301,7 @@ const Assistant = () => {
           name="Orders" 
           component={OrderAssistant}
           options={{
-            tabBarIcon: ({ color }) => (
+            tabBarIcon: ({ color,size }: { color: string; size: number }) => (
               <FontAwesome name="shopping-bag" size={18} color={color} style={styles.tabIcon}/>
             ),
           }}
@@ -311,7 +310,7 @@ const Assistant = () => {
           name="Listings" 
           component={ListingAssistant}
           options={{
-            tabBarIcon: ({ color }) => (
+            tabBarIcon: ({ color, size }: { color: string; size: number }) => (
               <Ionicons name="list" size={20} color={color} style={styles.tabIcon}/>
             ),
           }}
@@ -320,7 +319,7 @@ const Assistant = () => {
           name="Biddings" 
           component={BiddingAssistant}
           options={{
-            tabBarIcon: ({ color }) => (
+            tabBarIcon: ({ color, size }: { color: string; size: number }) => (
               <MaterialIcons name="gavel" size={20} color={color} style={styles.tabIcon}/>
             ),
           }}
